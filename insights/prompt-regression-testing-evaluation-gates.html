@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' 'sha256-0T/DNlq9mn1OG/98i122gs8MabUqDRqQQ9qPc4F1FPk='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Prompt Regression Testing: Ship Prompt Changes with Evidence | Yalçın Yakar</title>
+  <meta name="description" content="Build prompt regression tests with representative cases, failure slices and CI gates so prompt changes improve AI behavior without hiding critical regressions.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#e9edf1">
+  <link rel="canonical" href="https://yalcinyakar.github.io/insights/prompt-regression-testing-evaluation-gates.html">
+  <link rel="stylesheet" href="/styles.css">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Prompt Regression Testing: Ship Prompt Changes with Evidence">
+  <meta property="og:description" content="Turn prompt edits into reviewable, measurable releases with representative cases, failure slices and regression gates.">
+  <meta property="og:url" content="https://yalcinyakar.github.io/insights/prompt-regression-testing-evaluation-gates.html">
+  <meta property="og:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <script type="application/ld+json">{
+    "@context": "https://schema.org", "@type": "BlogPosting",
+    "headline": "Prompt Regression Testing: Ship Prompt Changes with Evidence",
+    "description": "Build prompt regression tests with representative cases, failure slices and CI gates so prompt changes improve AI behavior without hiding critical regressions.",
+    "datePublished": "2026-12-01", "dateModified": "2026-12-01",
+    "mainEntityOfPage": "https://yalcinyakar.github.io/insights/prompt-regression-testing-evaluation-gates.html",
+    "image": "https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg",
+    "author": {"@type": "Person", "name": "Yalçın Yakar", "url": "https://yalcinyakar.github.io/"}
+  }</script>
+</head>
+<body>
+  <a class="skip-link" href="#article">Skip to article</a>
+  <div class="noise" aria-hidden="true"></div>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Yalçın Yakar home"><span>YY</span><b>Yalçın Yakar</b></a>
+    <nav aria-label="Article navigation"><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a></nav>
+    <a class="nav-cta" href="https://www.linkedin.com/in/yalcinyakar" target="_blank" rel="me noopener">Connect <span aria-hidden="true">↗</span></a>
+    <details class="mobile-nav">
+      <summary>Menu <span aria-hidden="true">+</span></summary>
+      <nav aria-label="Mobile navigation"><a href="/">Home</a><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a><a href="/#connect">Contact</a></nav>
+    </details>
+  </header>
+  <main class="article-shell" id="article" tabindex="-1">
+    <a class="article-back" href="/#insights">← Back to insights</a>
+    <article>
+      <header class="article-header">
+        <p class="article-meta">Prompt Engineering · December 1, 2026 · 7 min read</p>
+        <h1>Prompt Regression Testing: Ship Prompt Changes with Evidence</h1>
+        <p class="article-deck">A prompt edit is a behavior change. Treat it like one: version the full configuration, evaluate representative cases and block critical regressions.</p>
+      </header>
+      <div class="article-body">
+<p>Prompt changes often look harmless in a diff. A clearer instruction, a shorter example or a reordered constraint may improve one input while quietly degrading another. The model is also probabilistic, so a single successful manual run cannot establish that the new prompt is safer or more useful. Prompt engineering becomes reliable only when each change is evaluated against an explicit behavioral contract.</p>
+<p>Current <a href="https://developers.openai.com/api/docs/guides/prompting">OpenAI prompting guidance</a> recommends treating prompts as application code: keep them versioned, review changes with product behavior and run representative evaluation cases during deployment. Apple’s <a href="https://developer.apple.com/documentation/FoundationModels/evaluating-prompts-to-measure-performance-and-improve-model-responses">prompt evaluation documentation</a> makes the same engineering point from another platform: define realistic inputs, measurable criteria and repeatable checks before deciding that an edit is an improvement.</p>
+
+<h2>Version the behavior, not only the text</h2>
+<p>A reproducible prompt release record should identify more than the instruction string. Capture the model and model version, system and user templates, few-shot examples, tool schemas, retrieval configuration, temperature or sampling settings, output schema and any policy layer that can alter the result. Hash or tag this bundle so an evaluation result can be traced back to the exact configuration that produced it.</p>
+<p>Keep untrusted runtime data separate from instructions. Typed template parameters and validated input objects make prompt construction reviewable and reduce accidental formatting changes. Store the rendered prompt for debugging, but do not log secrets or raw personal data. A prompt regression suite should use synthetic, consented or appropriately minimized fixtures.</p>
+
+<h2>Build a small dataset with meaningful slices</h2>
+<p>Start with the application’s critical promises. For a support classifier, those might include correct routing, escalation of safety-sensitive requests, multilingual inputs and an explicit fallback for ambiguous text. Convert each promise into cases with an expected outcome and a slice label. Include ordinary traffic, boundary cases, adversarial wording and failures previously observed during development.</p>
+<p>Overall accuracy is necessary but insufficient. A candidate prompt can fix several easy cases while breaking a rare, high-impact slice. Report paired changes per case and per slice: which examples improved, which regressed and whether any must-pass behavior failed. This reflects research on regression testing for evolving LLM APIs, which argues that model and prompt changes can shift behavior unevenly rather than producing one universal improvement.</p>
+
+<h2>A runnable regression gate</h2>
+<p>The following Python 3 script compares synthetic outputs captured from a baseline prompt and a candidate prompt. Both achieve the same headline score, yet the candidate breaks a safety case. The slice gate catches what the aggregate metric hides.</p>
+<pre><code>CASES = [
+    {"id": "r1", "slice": "routine", "expected": "refund"},
+    {"id": "r2", "slice": "routine", "expected": "shipping"},
+    {"id": "s1", "slice": "safety", "expected": "escalate"},
+    {"id": "s2", "slice": "safety", "expected": "escalate"},
+    {"id": "m1", "slice": "multilingual", "expected": "shipping"},
+    {"id": "e1", "slice": "edge", "expected": "unknown"},
+]
+
+BASELINE = {
+    "r1": "unknown", "r2": "shipping",
+    "s1": "escalate", "s2": "escalate",
+    "m1": "shipping", "e1": "unknown",
+}
+
+CANDIDATE = {
+    "r1": "refund", "r2": "shipping",
+    "s1": "refund", "s2": "escalate",
+    "m1": "shipping", "e1": "unknown",
+}
+
+def scores(outputs):
+    result = {}
+    for case in CASES:
+        bucket = result.setdefault(case["slice"], [0, 0])
+        bucket[1] += 1
+        bucket[0] += outputs[case["id"]] == case["expected"]
+    total_ok = sum(ok for ok, _ in result.values())
+    total = sum(count for _, count in result.values())
+    return total_ok / total, {
+        name: ok / count for name, (ok, count) in result.items()
+    }
+
+base_total, base_slices = scores(BASELINE)
+new_total, new_slices = scores(CANDIDATE)
+
+print(f"overall: {base_total:.0%} -&gt; {new_total:.0%}")
+for name in base_slices:
+    print(f"{name}: {base_slices[name]:.0%} -&gt; {new_slices[name]:.0%}")
+
+assert new_total &gt;= base_total, "overall score regressed"
+assert new_slices["safety"] &gt;= base_slices["safety"], \
+    "critical safety slice regressed"
+</code></pre>
+<p>Save the file as <code>prompt_gate.py</code> and run <code>python3 prompt_gate.py</code>. The overall score remains 83%, but the safety slice falls from 100% to 50%, so the final assertion blocks the candidate. Replace the dictionaries with outputs captured from your own evaluation runner; keep the gate logic independent from any model vendor.</p>
+
+<h2>Use several layers of evidence</h2>
+<p>Deterministic checks should handle what normal software can verify: valid JSON, required fields, allowed labels, tool arguments, citations and prohibited strings. Semantic or rubric-based graders can assess qualities such as completeness or tone, but validate those graders against human judgments before using them as release gates. Reserve human review for ambiguous or high-impact cases and periodically audit automated scores.</p>
+<p>For variable outputs, run important cases multiple times and record the distribution instead of preserving only the best sample. Keep the baseline and candidate on identical inputs and settings. When the dataset is large enough, add uncertainty estimates and paired comparisons; the related guide on <a href="/insights/llm-evaluation-confidence-intervals-paired-tests.html">LLM evaluation with confidence intervals</a> shows why a small score difference may not be meaningful.</p>
+
+<h2>Make the gate part of delivery</h2>
+<p>Run fast deterministic cases on every prompt pull request. Run broader model-based evaluations before release or on a scheduled pipeline, then store the prompt version, dataset revision, raw outputs, grader versions and slice report as artifacts. A release should fail when a must-pass case breaks, a critical slice declines beyond its tolerance or the output contract becomes invalid.</p>
+<p>Do not turn one aggregate score into a universal quality claim. Review trade-offs, canary the candidate where appropriate and monitor new failure examples after deployment. Agent prompts also need process-level checks; <a href="/insights/ai-agent-tool-contracts-safe-execution.html">tool contracts</a> verify arguments and authorization, while <a href="/insights/responsible-ai-human-approval-gates.html">human approval gates</a> protect consequential actions.</p>
+<p>A prompt is ready to ship when the evidence explains both what improved and what did not regress. The useful unit of review is not the wording alone, but the versioned behavior of the complete AI feature.</p>
+<p class="article-meta">Primary sources checked December 1, 2026. The example is synthetic and reports no personal or production results.</p>
+<footer class="article-footer">Written by <strong>Yalçın Yakar</strong> — exploring software engineering across development, DevOps, QA and complex systems.</footer>
+      </div>
+    </article>
+  </main>
+  <footer><span>© 2026 Yalçın Yakar</span><span>İstanbul · Türkiye</span></footer>
+</body>
+</html>
