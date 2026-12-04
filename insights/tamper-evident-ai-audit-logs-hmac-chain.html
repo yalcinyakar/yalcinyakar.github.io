@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' 'sha256-JcBdTv3da35GPB6JCB/qqE8UzF37LgTVOTYHE4q6rhY='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Tamper-Evident AI Audit Logs: Trace Actions Without Storing Raw Prompts | Yalçın Yakar</title>
+  <meta name="description" content="Build privacy-aware, tamper-evident AI audit logs with data minimization, versioned decisions and a runnable Python HMAC-chain example.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#e9edf1">
+  <link rel="canonical" href="https://yalcinyakar.github.io/insights/tamper-evident-ai-audit-logs-hmac-chain.html">
+  <link rel="stylesheet" href="/styles.css">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Tamper-Evident AI Audit Logs: Trace Actions Without Storing Raw Prompts">
+  <meta property="og:description" content="Record enough evidence to reconstruct AI-assisted actions without turning observability into a sensitive-data archive.">
+  <meta property="og:url" content="https://yalcinyakar.github.io/insights/tamper-evident-ai-audit-logs-hmac-chain.html">
+  <meta property="og:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <script type="application/ld+json">{
+    "@context": "https://schema.org", "@type": "BlogPosting",
+    "headline": "Tamper-Evident AI Audit Logs: Trace Actions Without Storing Raw Prompts",
+    "description": "Build privacy-aware, tamper-evident AI audit logs with data minimization, versioned decisions and a runnable Python HMAC-chain example.",
+    "datePublished": "2026-12-04", "dateModified": "2026-12-04",
+    "mainEntityOfPage": "https://yalcinyakar.github.io/insights/tamper-evident-ai-audit-logs-hmac-chain.html",
+    "image": "https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg",
+    "author": {"@type": "Person", "name": "Yalçın Yakar", "url": "https://yalcinyakar.github.io/"}
+  }</script>
+</head>
+<body>
+  <a class="skip-link" href="#article">Skip to article</a>
+  <div class="noise" aria-hidden="true"></div>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Yalçın Yakar home"><span>YY</span><b>Yalçın Yakar</b></a>
+    <nav aria-label="Article navigation"><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a></nav>
+    <a class="nav-cta" href="https://www.linkedin.com/in/yalcinyakar" target="_blank" rel="me noopener">Connect <span aria-hidden="true">↗</span></a>
+    <details class="mobile-nav">
+      <summary>Menu <span aria-hidden="true">+</span></summary>
+      <nav aria-label="Mobile navigation"><a href="/">Home</a><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a><a href="/#connect">Contact</a></nav>
+    </details>
+  </header>
+  <main class="article-shell" id="article" tabindex="-1">
+    <a class="article-back" href="/#insights">← Back to insights</a>
+    <article>
+      <header class="article-header">
+        <p class="article-meta">Responsible AI · December 4, 2026 · 7 min read</p>
+        <h1>Tamper-Evident AI Audit Logs: Trace Actions Without Storing Raw Prompts</h1>
+        <p class="article-deck">Record enough evidence to reconstruct AI-assisted actions without turning observability into a sensitive-data archive.</p>
+      </header>
+      <div class="article-body">
+<p>An AI feature can produce a plausible answer and still leave an operational question unanswered: what configuration, evidence and authorization led to the resulting action? Debug logs often contain too little structure to reconstruct the event or too much sensitive content to retain safely. A responsible audit trail needs a narrower contract: capture decision-relevant metadata, minimize content and make later modification detectable.</p>
+<p>The <a href="https://airc.nist.gov/airmf-resources/playbook/measure/">NIST AI RMF Playbook</a> recommends instrumenting AI systems with histories and audit logs that support review of errors, bias and vulnerabilities. It also calls for documenting oversight, overrides, escalations and go/no-go decisions. This is not a reason to persist every prompt. OpenTelemetry’s current <a href="https://opentelemetry.io/docs/specs/semconv/registry/attributes/gen-ai/">generative AI conventions</a> explicitly warn that input messages, retrieval queries and system instructions may contain sensitive information.</p>
+
+<h2>Define the reconstruction question first</h2>
+<p>Start from the incident or review questions the log must answer. Which feature and prompt version ran? Which model was requested and which model actually responded? What policy decision allowed or blocked the action? Was human approval required, and which approval reference was consumed? What tool was called, with which safe-to-record parameters, and what outcome followed?</p>
+<p>Record stable identifiers rather than entire payloads: event ID, trace ID, timestamp, prompt version, model identifier, tool name, policy result, approval reference, outcome code and latency. Keep a digest of sensitive input when later equality checks are useful, but remember that a digest does not anonymize low-entropy values. An attacker can guess common inputs and compare hashes. Use keyed digests, random references or access-controlled source records according to the threat model.</p>
+
+<h2>Minimize content before it reaches telemetry</h2>
+<p>Logging should be allowlist-based. If an agent submits a payment request, an audit event may need currency, amount band, policy rule and authorization ID; it usually does not need the customer’s full message, account number or hidden model instructions. Redact or tokenize sensitive fields before the logging boundary, and apply retention and access controls independently from application data.</p>
+<p>Do not log chain-of-thought or treat internal model reasoning as an audit explanation. Record observable evidence: inputs selected by the application, retrieved document identifiers, tool requests, validation results, human decisions and final outcomes. For more detail on reducing exposure before inference, see <a href="/insights/llm-data-minimization-redact-before-prompt.html">data minimization for LLM applications</a>.</p>
+
+<h2>A runnable HMAC-chained audit log</h2>
+<p>The following Python 3 example creates a compact event chain. Each record includes the previous record’s message authentication code (MAC). Verification fails if an event is edited, removed or reordered without access to the key. The embedded key is deliberately a demo value; production keys belong in a managed secret or key service and require rotation procedures.</p>
+<pre><code>import copy
+import hashlib
+import hmac
+import json
+
+KEY = b"demo-only-key-never-commit-a-real-key"
+
+def canonical(value):
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":")
+    ).encode()
+
+def input_digest(text):
+    return hmac.new(KEY, text.encode(), hashlib.sha256).hexdigest()
+
+def append_event(log, event):
+    record = dict(event)
+    record["previous_mac"] = log[-1]["mac"] if log else "GENESIS"
+    record["mac"] = hmac.new(
+        KEY, canonical(record), hashlib.sha256
+    ).hexdigest()
+    log.append(record)
+
+def verify(log):
+    previous = "GENESIS"
+    for stored in log:
+        record = dict(stored)
+        supplied_mac = record.pop("mac")
+        if record["previous_mac"] != previous:
+            return False
+        expected = hmac.new(
+            KEY, canonical(record), hashlib.sha256
+        ).hexdigest()
+        if not hmac.compare_digest(supplied_mac, expected):
+            return False
+        previous = supplied_mac
+    return True
+
+events = []
+append_event(events, {
+    "event_id": "evt-001",
+    "prompt_version": "support-triage@7",
+    "model": "model-family-a",
+    "input_digest": input_digest("synthetic request A"),
+    "policy": "human-approval-required",
+    "outcome": "approval-requested",
+})
+append_event(events, {
+    "event_id": "evt-002",
+    "prompt_version": "support-triage@7",
+    "model": "model-family-a",
+    "input_digest": input_digest("synthetic request A"),
+    "approval_ref": "approval-042",
+    "outcome": "action-executed",
+})
+
+print("chain valid:", verify(events))
+
+tampered = copy.deepcopy(events)
+tampered[0]["outcome"] = "action-executed"
+print("after tamper:", verify(tampered))
+</code></pre>
+<p>Save it as <code>audit_chain.py</code> and run <code>python3 audit_chain.py</code>. It prints <code>chain valid: True</code> and <code>after tamper: False</code>. The example proves integrity within this small chain; it does not provide durable storage, availability or non-repudiation by itself.</p>
+
+<h2>Anchor, separate and verify</h2>
+<p>A chain stored beside the application is vulnerable if an attacker can replace the events and the key. Send audit records to append-oriented storage with restricted deletion, separate duties between application and audit administrators, and periodically anchor a signed checkpoint outside the primary store. Alert on gaps, duplicate event IDs, invalid MACs, unexpected clock movement and missing approval references.</p>
+<p>Integrity controls must complement—not replace—normal observability. Use traces for durations and call relationships, metrics for rates and distributions, and audit events for security- or governance-relevant state changes. OpenTelemetry distinguishes point-in-time events from duration-bearing spans and recommends documenting attributes that may be sensitive, large or expensive to collect.</p>
+
+<h2>Connect logs to actual control points</h2>
+<p>An audit trail is valuable only if the application enforces the process it records. Bind approvals to the exact proposed action, expiry and parameters, as described in <a href="/insights/responsible-ai-human-approval-gates.html">human approval gates</a>. Validate tool arguments and policy before execution using <a href="/insights/ai-agent-tool-contracts-safe-execution.html">agent tool contracts</a>. Record prompt and evaluation versions so a behavior change can be traced back to the evidence described in <a href="/insights/prompt-regression-testing-evaluation-gates.html">prompt regression testing</a>.</p>
+<p>Legal requirements depend on system classification and jurisdiction. For example, Article 12 of the <a href="https://eur-lex.europa.eu/eli/reg/2024/1689">EU AI Act</a> requires automatic event recording for high-risk AI systems to support traceability and monitoring; it is not a universal logging rule for every AI feature. Scope the retention period, access model and recorded fields with the applicable privacy and sector obligations.</p>
+<p>The goal is not maximum logging. It is a minimal, structured and verifiable account of what happened—enough to investigate, challenge and improve an AI-assisted decision without creating a second copy of every sensitive interaction.</p>
+<p class="article-meta">Primary sources checked December 4, 2026. The example is synthetic and reports no personal or production results.</p>
+<footer class="article-footer">Written by <strong>Yalçın Yakar</strong> — exploring software engineering across development, DevOps, QA and complex systems.</footer>
+      </div>
+    </article>
+  </main>
+  <footer><span>© 2026 Yalçın Yakar</span><span>İstanbul · Türkiye</span></footer>
+</body>
+</html>
