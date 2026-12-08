@@ -4,7 +4,7 @@
   xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://yalcinyakar.github.io/</loc>
-    <lastmod>2026-12-04</lastmod>
+    <lastmod>2026-12-08</lastmod>
     <image:image>
       <image:loc>https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg</image:loc>
       <image:title>Yalçın Yakar, IT Engineer</image:title>
@@ -114,5 +114,11 @@
   <url>
     <loc>https://yalcinyakar.github.io/insights/tamper-evident-ai-audit-logs-hmac-chain.html</loc>
     <lastmod>2026-12-04</lastmod>
+  </url>
+  <url>
+    <loc>https://yalcinyakar.github.io/insights/llm-finish-reasons-detect-truncated-output.html</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
   </url>
 </urlset>

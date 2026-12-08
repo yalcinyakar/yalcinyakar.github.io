@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' 'sha256-d8qCo//nSd4jEzwzLmfY0OVBS4v2HI1TGae5zjspuKI='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>LLM Finish Reasons: Detect Truncated Outputs Before Production | Yalçın Yakar</title>
+  <meta name="description" content="Detect truncated LLM outputs by treating finish reasons as an API contract, with a runnable Python gate for safe retries and routing.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#e9edf1">
+  <link rel="canonical" href="https://yalcinyakar.github.io/insights/llm-finish-reasons-detect-truncated-output.html">
+  <link rel="stylesheet" href="/styles.css">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="LLM Finish Reasons: Detect Truncated Outputs Before They Reach Production">
+  <meta property="og:description" content="A nonempty model response is not necessarily complete. Use termination metadata to reject truncation and route tool calls safely.">
+  <meta property="og:url" content="https://yalcinyakar.github.io/insights/llm-finish-reasons-detect-truncated-output.html">
+  <meta property="og:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <script type="application/ld+json">{
+    "@context": "https://schema.org", "@type": "BlogPosting",
+    "headline": "LLM Finish Reasons: Detect Truncated Outputs Before They Reach Production",
+    "description": "Detect truncated LLM outputs by treating finish reasons as an API contract, with a runnable Python gate for safe retries and routing.",
+    "datePublished": "2026-12-08", "dateModified": "2026-12-08",
+    "mainEntityOfPage": "https://yalcinyakar.github.io/insights/llm-finish-reasons-detect-truncated-output.html",
+    "image": "https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg",
+    "author": {"@type": "Person", "name": "Yalçın Yakar", "url": "https://yalcinyakar.github.io/"}
+  }</script>
+</head>
+<body>
+  <a class="skip-link" href="#article">Skip to article</a>
+  <div class="noise" aria-hidden="true"></div>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Yalçın Yakar home"><span>YY</span><b>Yalçın Yakar</b></a>
+    <nav aria-label="Article navigation"><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a></nav>
+    <a class="nav-cta" href="https://www.linkedin.com/in/yalcinyakar" target="_blank" rel="me noopener">Connect <span aria-hidden="true">↗</span></a>
+    <details class="mobile-nav">
+      <summary>Menu <span aria-hidden="true">+</span></summary>
+      <nav aria-label="Mobile navigation"><a href="/">Home</a><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a><a href="/#connect">Contact</a></nav>
+    </details>
+  </header>
+  <main class="article-shell" id="article" tabindex="-1">
+    <a class="article-back" href="/#insights">← Back to insights</a>
+    <article>
+      <header class="article-header">
+        <p class="article-meta">Generative AI · December 8, 2026 · 7 min read</p>
+        <h1>LLM Finish Reasons: Detect Truncated Outputs Before They Reach Production</h1>
+        <p class="article-deck">A nonempty model response is not necessarily a completed response. Termination metadata belongs in the application contract.</p>
+      </header>
+      <div class="article-body">
+<p>A language model can stop halfway through a JSON object, a code block or a customer-facing explanation and still return readable text. If an integration checks only that <code>text</code> is nonempty, the fragment may reach a parser, tool or user as if it were complete. The safer rule is simple: accept content only after the provider’s termination metadata and the application’s own validation both agree that generation finished correctly.</p>
+
+<h2>Completion is more than text</h2>
+<p>Current APIs expose explicit completion state, but their vocabularies differ. OpenAI’s Responses API can return <code>status: "incomplete"</code> with an <code>incomplete_details.reason</code> such as <code>max_output_tokens</code> or <code>content_filter</code>. Its reasoning guide also notes that a token limit can be reached before visible output appears. Anthropic’s Messages API reports <code>stop_reason</code> values including <code>end_turn</code>, <code>max_tokens</code>, <code>tool_use</code>, <code>refusal</code> and <code>model_context_window_exceeded</code>. Google Gemini candidates similarly expose <code>finishReason</code>; a safety-blocked candidate can carry <code>SAFETY</code> and no returned blocked content.</p>
+<p>These values are not decorative telemetry. They determine what the application should do next. A natural stop can proceed to validation. A token-limit stop is incomplete. A tool request belongs in a tool-execution loop. A safety stop needs policy-aware handling, not an automatic retry with the same input.</p>
+
+<h2>Normalize provider states at the boundary</h2>
+<p>A provider adapter should translate external states into a small internal vocabulary. This keeps business code independent of SDK-specific names and makes new providers easier to add. A useful internal set is <code>completed</code>, <code>truncated</code>, <code>tool_call</code>, <code>blocked</code> and <code>error</code>. Unknown values should fail closed: record the raw state for diagnosis, but do not silently treat it as success.</p>
+<p>The gate below is intentionally provider-neutral. An adapter supplies a normalized reason and the generated text. The gate returns an explicit action instead of a bare Boolean, so downstream code cannot confuse a tool request with a final answer.</p>
+
+<pre><code class="language-python">from dataclasses import dataclass
+from enum import Enum
+
+class Action(Enum):
+    ACCEPT = "accepted"
+    RETRY = "retry_with_more_budget"
+    ROUTE_TOOL = "route_to_tool_handler"
+    REVIEW = "blocked_for_review"
+    FAIL = "failed_closed"
+
+@dataclass(frozen=True)
+class Generation:
+    text: str
+    finish_reason: str
+
+def decide(result: Generation) -&gt; Action:
+    reason = result.finish_reason.lower()
+
+    if reason in {"stop", "end_turn", "completed"}:
+        return Action.ACCEPT if result.text.strip() else Action.FAIL
+    if reason in {"length", "max_tokens", "max_output_tokens",
+                  "model_context_window_exceeded"}:
+        return Action.RETRY
+    if reason in {"tool_call", "tool_use"}:
+        return Action.ROUTE_TOOL
+    if reason in {"content_filter", "safety", "refusal"}:
+        return Action.REVIEW
+    return Action.FAIL
+
+cases = {
+    "complete": Generation('{"status":"ok"}', "completed"),
+    "truncated": Generation('{"status":', "max_output_tokens"),
+    "tool": Generation("", "tool_use"),
+}
+
+assert decide(cases["complete"]) is Action.ACCEPT
+assert decide(cases["truncated"]) is Action.RETRY
+assert decide(cases["tool"]) is Action.ROUTE_TOOL
+
+for name, result in cases.items():
+    print(f"{name}: {decide(result).value}")</code></pre>
+
+<p>The output is deterministic: the complete response is accepted, the truncated response is marked for a larger-budget retry, and the tool request is routed to a handler. No external package or live API key is required, so the example can run in CI as a contract test.</p>
+
+<h2>Retry according to the reason</h2>
+<p>For token-limit truncation, first determine whether the request genuinely needs more output. Options include increasing the output budget, reducing irrelevant context, requesting a smaller schema, or splitting the task into bounded stages. A continuation request can work for prose, but it is risky for structured data because the boundary may fall inside a string or object. Regenerating the complete structured response with a sufficient budget is usually easier to validate.</p>
+<p>Do not use the same retry policy for every stop. Repeating a safety-blocked request can create a loop and hide an important policy event. A tool request is not a failed text generation; execute only an allowlisted tool after validating its arguments, then return the result through the provider’s expected protocol. Network and rate-limit failures need bounded, idempotent retries with backoff. Each path needs its own maximum attempt count and terminal outcome.</p>
+
+<h2>Validate after a successful finish</h2>
+<p>A natural finish proves only that generation ended normally. It does not prove that the answer is correct, complete for the business task or safe to execute. After the termination gate, apply the checks described in <a href="/insights/llm-output-validation-beyond-json.html">LLM output validation beyond JSON</a>: parse the schema, constrain values, verify cross-field rules and reject unexpected fields. Tool requests should also follow explicit <a href="/insights/ai-agent-tool-contracts-safe-execution.html">agent tool contracts</a>.</p>
+<p>Budget-related failures should be part of evaluation, too. Add cases that deliberately approach the output limit, contain long tool arguments and exercise the largest expected retrieval context. Run them whenever prompts, model snapshots or token budgets change. That extends <a href="/insights/prompt-regression-testing-evaluation-gates.html">prompt regression testing</a> from answer quality to transport-level completion behavior.</p>
+
+<h2>Observe the gate without storing sensitive text</h2>
+<p>Record the normalized finish category, provider state, model and prompt version, input/output token counts, latency, retry count and final action. Track the truncated-response rate and how often retries recover. Avoid logging raw prompts or outputs by default; use request identifiers and controlled samples where investigation genuinely requires content. A sudden rise in truncation can reveal a longer prompt template, larger retrieved context, changed model behavior or an output budget that no longer matches the task.</p>
+<p>The production invariant is concise: text becomes usable only after the response has a recognized successful termination state and passes application validation. Treating finish reasons as part of the API contract prevents convincing fragments from becoming silent production failures.</p>
+<p class="article-meta">Primary sources checked December 8, 2026: <a href="https://developers.openai.com/api/reference/resources/responses/methods/create">OpenAI Responses API</a>, <a href="https://platform.claude.com/docs/en/api/messages/create">Claude Messages API</a> and <a href="https://ai.google.dev/gemini-api/docs/safety-settings">Gemini safety settings</a>. The example is synthetic and reports no personal or production results.</p>
+<footer class="article-footer">Written by <strong>Yalçın Yakar</strong> — exploring software engineering across development, DevOps, QA and complex systems.</footer>
+      </div>
+    </article>
+  </main>
+  <footer><span>© 2026 Yalçın Yakar</span><span>İstanbul · Türkiye</span></footer>
+</body>
+</html>
