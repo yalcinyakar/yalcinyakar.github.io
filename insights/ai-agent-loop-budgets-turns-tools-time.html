@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' 'sha256-DPtijX1U/yAcd5rbvV7g06Xh1eY3hZ6fMlJqnPLEqXc='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>AI Agent Loop Budgets: Bound Turns, Tools and Time | Yalçın Yakar</title>
+  <meta name="description" content="Prevent runaway AI agents with explicit turn, tool-call and time budgets, deterministic stop states and a runnable Python control loop.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#e9edf1">
+  <link rel="canonical" href="https://yalcinyakar.github.io/insights/ai-agent-loop-budgets-turns-tools-time.html">
+  <link rel="stylesheet" href="/styles.css">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="AI Agent Loop Budgets: Bound Turns, Tools and Time">
+  <meta property="og:description" content="Design agent loops that stop predictably before retries, tool calls or model turns become an operational incident.">
+  <meta property="og:url" content="https://yalcinyakar.github.io/insights/ai-agent-loop-budgets-turns-tools-time.html">
+  <meta property="og:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <script type="application/ld+json">{
+    "@context": "https://schema.org", "@type": "BlogPosting",
+    "headline": "AI Agent Loop Budgets: Bound Turns, Tools and Time",
+    "description": "Prevent runaway AI agents with explicit turn, tool-call and time budgets, deterministic stop states and a runnable Python control loop.",
+    "datePublished": "2026-12-11", "dateModified": "2026-12-11",
+    "mainEntityOfPage": "https://yalcinyakar.github.io/insights/ai-agent-loop-budgets-turns-tools-time.html",
+    "image": "https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg",
+    "author": {"@type": "Person", "name": "Yalçın Yakar", "url": "https://yalcinyakar.github.io/"}
+  }</script>
+</head>
+<body>
+  <a class="skip-link" href="#article">Skip to article</a>
+  <div class="noise" aria-hidden="true"></div>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Yalçın Yakar home"><span>YY</span><b>Yalçın Yakar</b></a>
+    <nav aria-label="Article navigation"><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a></nav>
+    <a class="nav-cta" href="https://www.linkedin.com/in/yalcinyakar" target="_blank" rel="me noopener">Connect <span aria-hidden="true">↗</span></a>
+    <details class="mobile-nav">
+      <summary>Menu <span aria-hidden="true">+</span></summary>
+      <nav aria-label="Mobile navigation"><a href="/">Home</a><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a><a href="/#connect">Contact</a></nav>
+    </details>
+  </header>
+  <main class="article-shell" id="article" tabindex="-1">
+    <a class="article-back" href="/#insights">← Back to insights</a>
+    <article>
+      <header class="article-header">
+        <p class="article-meta">AI Agents · December 11, 2026 · 7 min read</p>
+        <h1>AI Agent Loop Budgets: Bound Turns, Tools and Time</h1>
+        <p class="article-deck">An agent needs more than a goal and tools. It needs a finite operating envelope and an explicit outcome when that envelope is exhausted.</p>
+      </header>
+      <div class="article-body">
+<p>An AI agent loop can look productive while repeatedly searching, retrying a failed tool or handing work between agents without converging. Each iteration may be individually valid, yet the run as a whole can consume unbounded tokens, time and external API calls. Production control starts by treating resources as part of the agent contract: every run receives finite budgets for model turns, tool calls and elapsed time.</p>
+
+<h2>Why one limit is not enough</h2>
+<p>A turn limit bounds model invocations, but one turn may request several tools. A tool-call limit controls external work, but a slow call can still exceed the user’s latency objective. A wall-clock deadline protects response time, but it does not prevent a fast loop from creating excessive cost or side effects. The three limits answer different questions:</p>
+<ul>
+  <li><strong>Turn budget:</strong> how many times may the model reconsider the task?</li>
+  <li><strong>Tool budget:</strong> how many external operations may the run attempt?</li>
+  <li><strong>Time budget:</strong> how long may the complete run remain active?</li>
+</ul>
+<p>The OpenAI Agents SDK exposes <code>max_turns</code> and raises <code>MaxTurnsExceeded</code> when the runner crosses it. Its documentation defines a turn as one AI invocation, including tool calls that may occur during that invocation. Anthropic documents the complementary application-side loop: continue while <code>stop_reason</code> is <code>tool_use</code>, return each <code>tool_result</code>, and stop or handle other termination reasons. Neither pattern removes the need for application-level resource accounting.</p>
+
+<h2>Make exhaustion a normal outcome</h2>
+<p>A budget boundary should not appear as an accidental timeout or generic server error. Define terminal states such as <code>completed</code>, <code>turn_budget_exceeded</code>, <code>tool_budget_exceeded</code>, <code>deadline_exceeded</code> and <code>blocked</code>. Return the state with a run identifier and a summary of completed steps. Do not let the model invent whether the run finished; the orchestration layer owns that decision.</p>
+<p>Budget checks belong immediately before each resource-consuming action. Checking only after a model or tool call allows one extra operation beyond the declared limit. For tools with side effects, reserve capacity before execution and record the attempt even when the tool fails. A retry is still a call, still consumes time and may have changed the external system.</p>
+
+<h2>A runnable control loop</h2>
+<p>The following example uses a synthetic agent that never converges: it keeps requesting the same lookup. The controller stops it deterministically after three tool calls. No SDK, network connection or API key is required.</p>
+
+<pre><code class="language-python">from dataclasses import dataclass
+from time import monotonic
+
+class BudgetExceeded(RuntimeError):
+    pass
+
+@dataclass
+class Budget:
+    max_turns: int
+    max_tools: int
+    timeout_seconds: float
+    turns: int = 0
+    tools: int = 0
+
+    def __post_init__(self):
+        self.deadline = monotonic() + self.timeout_seconds
+
+    def before_turn(self):
+        if monotonic() &gt;= self.deadline:
+            raise BudgetExceeded("deadline_exceeded")
+        if self.turns &gt;= self.max_turns:
+            raise BudgetExceeded("turn_budget_exceeded")
+        self.turns += 1
+
+    def before_tool(self):
+        if monotonic() &gt;= self.deadline:
+            raise BudgetExceeded("deadline_exceeded")
+        if self.tools &gt;= self.max_tools:
+            raise BudgetExceeded("tool_budget_exceeded")
+        self.tools += 1
+
+def run_agent(budget: Budget) -&gt; str:
+    try:
+        while True:
+            budget.before_turn()
+            model_action = {"type": "tool_call", "name": "lookup"}
+
+            if model_action["type"] == "final":
+                return "completed"
+
+            budget.before_tool()
+            _tool_result = {"found": False}  # synthetic result
+    except BudgetExceeded as error:
+        return str(error)
+
+budget = Budget(max_turns=5, max_tools=3, timeout_seconds=2.0)
+status = run_agent(budget)
+
+assert status == "tool_budget_exceeded"
+assert budget.turns == 4
+assert budget.tools == 3
+print(status, budget.turns, budget.tools)</code></pre>
+
+<p>The fourth turn is allowed, but its requested tool is not: the three-call allowance has already been consumed. This distinction makes accounting auditable. In a real adapter, the model action would be parsed from the provider response, and the tool result would be appended to conversation state only after schema and policy validation.</p>
+
+<h2>Choose budgets from service objectives</h2>
+<p>Do not copy one global number into every workflow. A read-only research task may tolerate more turns than a transactional action. Start from the user-visible latency target, provider timeouts, expected number of tool stages and worst-case cost per step. Then test realistic failure paths: empty search results, transient errors, repeated tool arguments, handoff cycles and a model that alternates between two tools.</p>
+<p>Nested agents need hierarchical accounting. A parent should allocate a child a portion of the remaining budget rather than giving each child a fresh maximum. Parallel tool calls should reserve all required slots atomically before any call starts. Otherwise, two branches can each observe one remaining slot and exceed the total together.</p>
+
+<h2>Pair budgets with safe execution</h2>
+<p>Budgets limit quantity, not authority. Every tool request still needs the allowlist, argument validation and authorization described in <a href="/insights/ai-agent-tool-contracts-safe-execution.html">AI agent tool contracts</a>. Irreversible actions may need the <a href="/insights/responsible-ai-human-approval-gates.html">human approval gates</a> defined by risk, not merely another model turn. The surrounding <a href="/insights/harness-engineering-reliable-ai-agents.html">agent harness</a> should also classify provider stop states correctly; the related <a href="/insights/llm-finish-reasons-detect-truncated-output.html">finish-reason gate</a> prevents truncated output from being mistaken for a final answer.</p>
+<p>Record budgets assigned, resources consumed, stop state, tool names, retry counts and elapsed time without logging sensitive arguments by default. Useful operational signals include budget-exhaustion rate, completion rate by budget tier, repeated-tool-call rate and cost per completed run. A rising exhaustion rate is evidence to investigate the workflow—not an automatic reason to remove the limit.</p>
+<p>Reliable autonomy is bounded autonomy. When every loop begins with a finite envelope and ends with a machine-readable state, failure becomes observable, testable and recoverable instead of an open-ended sequence of plausible actions.</p>
+<p class="article-meta">Primary sources checked December 11, 2026: <a href="https://openai.github.io/openai-agents-python/ref/run/">OpenAI Agents SDK runner reference</a> and <a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works">Claude tool-use loop documentation</a>. The example is synthetic and reports no personal or production results.</p>
+<footer class="article-footer">Written by <strong>Yalçın Yakar</strong> — exploring software engineering across development, DevOps, QA and complex systems.</footer>
+      </div>
+    </article>
+  </main>
+  <footer><span>© 2026 Yalçın Yakar</span><span>İstanbul · Türkiye</span></footer>
+</body>
+</html>
