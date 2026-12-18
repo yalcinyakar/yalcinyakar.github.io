@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' 'sha256-gJ1KWpl7O68IxGV0NtQzMU+totc6lYKUYRdeyF3T9R8='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>RAG Access Control: Filter Documents Before They Reach the LLM | Yalçın Yakar</title>
+  <meta name="description" content="Secure RAG retrieval with tenant isolation, trusted permission filters, revocation-aware caches and a runnable Python authorization example.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#e9edf1">
+  <link rel="canonical" href="https://yalcinyakar.github.io/insights/rag-access-control-filter-before-llm.html">
+  <link rel="stylesheet" href="/styles.css">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="RAG Access Control: Filter Documents Before They Reach the LLM">
+  <meta property="og:description" content="Apply document authorization before model context, reranking and caching.">
+  <meta property="og:url" content="https://yalcinyakar.github.io/insights/rag-access-control-filter-before-llm.html">
+  <meta property="og:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <script type="application/ld+json">{
+    "@context": "https://schema.org", "@type": "BlogPosting",
+    "headline": "RAG Access Control: Filter Documents Before They Reach the LLM",
+    "description": "Secure RAG retrieval with tenant isolation, trusted permission filters, revocation-aware caches and a runnable Python authorization example.",
+    "datePublished": "2026-12-18", "dateModified": "2026-12-18",
+    "mainEntityOfPage": "https://yalcinyakar.github.io/insights/rag-access-control-filter-before-llm.html",
+    "image": "https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg",
+    "author": {"@type": "Person", "name": "Yalçın Yakar", "url": "https://yalcinyakar.github.io/"}
+  }</script>
+</head>
+<body>
+  <a class="skip-link" href="#article">Skip to article</a>
+  <div class="noise" aria-hidden="true"></div>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Yalçın Yakar home"><span>YY</span><b>Yalçın Yakar</b></a>
+    <nav aria-label="Article navigation"><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a></nav>
+    <a class="nav-cta" href="https://www.linkedin.com/in/yalcinyakar" target="_blank" rel="me noopener">Connect <span aria-hidden="true">↗</span></a>
+    <details class="mobile-nav">
+      <summary>Menu <span aria-hidden="true">+</span></summary>
+      <nav aria-label="Mobile navigation"><a href="/">Home</a><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a><a href="/#connect">Contact</a></nav>
+    </details>
+  </header>
+  <main class="article-shell" id="article" tabindex="-1">
+    <a class="article-back" href="/#insights">← Back to insights</a>
+    <article>
+      <header class="article-header">
+        <p class="article-meta">RAG · December 18, 2026 · 7 min read</p>
+        <h1>RAG Access Control: Filter Documents Before They Reach the LLM</h1>
+        <p class="article-deck">Relevance does not grant access. Keep restricted evidence outside model context with explicit retrieval-time authorization.</p>
+      </header>
+      <div class="article-body">
+<p>A retrieval-augmented generation application can produce a well-cited answer and still expose information the caller is not permitted to read. Retrieval relevance and authorization answer different questions: “Does this document help?” is not the same as “May this user access it?” A secure RAG pipeline must resolve both before document text enters a model context, reranker, trace or response cache.</p>
+
+<h2>Authorization belongs before the model</h2>
+<p>Instructions such as “do not reveal confidential documents” cannot replace access control. Once restricted content reaches a model request, the application has already disclosed it to another processing stage. A refusal in the final answer does not undo that transfer. Enforce permission checks in the retrieval service, using authenticated identity and trusted policy metadata rather than claims extracted from the question.</p>
+<p>Microsoft’s <a href="https://learn.microsoft.com/azure/search/search-security-trimming-for-azure-search">security-filter documentation</a> explicitly distinguishes filtering identity strings from authenticating a user. The application remains responsible for establishing identity, obtaining trustworthy permissions and applying filters consistently. Its <a href="https://learn.microsoft.com/en-us/azure/search/search-document-level-access-overview">document-access overview</a> also warns that document keys and permission-looking field names do not prove that their values are authorized. These are distinct engineering responsibilities, not optional prompt improvements.</p>
+
+<h2>Define the retrieval security contract</h2>
+<p>A useful starting contract includes a tenant identifier, the caller’s trusted principals, a resource identifier and permission metadata maintained by an authorized ingestion process. Every generated chunk must inherit the relevant access rules from its source. If chunking, enrichment or projection loses that association, a protected document can become an unprotected search result.</p>
+<p>Use deny-by-default behavior when identity or permission metadata is missing. Scope public content explicitly: “public within this tenant” is different from “public on the internet.” Build filters server-side from a verified session. Do not accept a browser-supplied group list or allow the model to choose its own tenant. A model-generated search query is data for relevance matching, not authority to change the security scope.</p>
+
+<h2>A reproducible SQLite example</h2>
+<p>The following Python example demonstrates policy filtering before ranking and limiting. It uses synthetic documents and group memberships established by the application. SQLite is only the demonstration engine; the example does not implement authentication, embeddings or a complete production authorization system. Save it as <code>rag_acl_demo.py</code> and run <code>python3 rag_acl_demo.py</code>.</p>
+
+<pre><code class="language-python">import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+CREATE TABLE chunks (
+    id TEXT PRIMARY KEY,
+    tenant TEXT NOT NULL,
+    body TEXT NOT NULL,
+    relevance REAL NOT NULL,
+    tenant_public INTEGER NOT NULL
+);
+CREATE TABLE grants (chunk_id TEXT, principal TEXT);
+INSERT INTO chunks VALUES
+ ('a', 'alpha', 'Shared onboarding guide', 0.70, 1),
+ ('b', 'alpha', 'Finance planning notes', 0.99, 0),
+ ('c', 'beta', 'Another tenant document', 1.00, 1),
+ ('d', 'alpha', 'Engineering release guide', 0.85, 0);
+INSERT INTO grants VALUES ('b', 'finance'), ('d', 'engineering');
+""")
+
+def retrieve(tenant, trusted_groups, limit=3):
+    if not tenant or not trusted_groups:
+        return []
+    marks = ",".join("?" for _ in trusted_groups)
+    sql = f"""
+      SELECT c.id, c.body
+      FROM chunks AS c
+      WHERE c.tenant = ?
+        AND (
+          c.tenant_public = 1
+          OR EXISTS (
+            SELECT 1 FROM grants AS g
+            WHERE g.chunk_id = c.id
+              AND g.principal IN ({marks})
+          )
+        )
+      ORDER BY c.relevance DESC, c.id
+      LIMIT ?
+    """
+    return db.execute(
+        sql, (tenant, *trusted_groups, limit)
+    ).fetchall()
+
+rows = retrieve("alpha", ("engineering",))
+assert [row[0] for row in rows] == ["d", "a"]
+assert retrieve("alpha", ()) == []
+assert retrieve("", ("engineering",)) == []
+assert "b" not in [row[0] for row in rows]
+assert "c" not in [row[0] for row in rows]
+print("authorized chunks:", [row[0] for row in rows])</code></pre>
+
+<p>The result is <code>authorized chunks: ['d', 'a']</code>. The highest-scoring records are deliberately forbidden: one requires another group, and one belongs to another tenant. Neither reaches the returned context. SQL placeholders bind every value; the dynamically generated portion contains only a counted sequence of placeholder markers. The empty-group check is an intentionally conservative policy choice, not a universal rule for all public documents.</p>
+
+<h2>Filter every retrieval branch</h2>
+<p>A hybrid pipeline may combine keyword matches, vector candidates, query expansion and fallback searches. Each branch needs the same security scope. Applying permissions only to the final answer leaves intermediate rerankers, logs and model calls exposed. The <a href="/insights/hybrid-search-rag-reciprocal-rank-fusion.html">hybrid-search fusion step</a> should combine authorized candidates, not become a substitute for authorization.</p>
+<p>Where the retrieval engine supports it, apply the policy predicate during candidate selection. Filtering a global top-k result afterward can return too few authorized documents and reduce recall. If an engine requires an intermediate overfetch stage, keep that stage within the trusted retrieval boundary, prevent unauthorized content from reaching downstream processors and evaluate its recall tradeoffs explicitly.</p>
+
+<h2>Handle revocation and caching</h2>
+<p>Indexed permissions can become stale after a group change or document revocation. Define a freshness objective, propagate updates, and decide which sensitive resources need a current source-of-truth check. For high-risk content, pause retrieval when permission synchronization fails rather than treating stale metadata as valid indefinitely. Microsoft’s <a href="https://learn.microsoft.com/azure/search/search-security-best-practices">security guidance</a> specifically calls attention to permission freshness and authorization caches.</p>
+<p>Cache boundaries matter just as much. A cache keyed only by question can serve one user’s privileged answer to another. Include the effective authorization scope and policy version, or isolate caches and reauthorize results on reuse. Avoid storing raw restricted chunks in general-purpose observability systems. Record minimal identifiers and policy outcomes using the principles in <a href="/insights/tamper-evident-ai-audit-logs-hmac-chain.html">privacy-aware AI audit logs</a>.</p>
+
+<h2>Evaluate denial as carefully as relevance</h2>
+<p>Extend <a href="/insights/rag-evaluation-measure-retrieval-before-llm.html">retrieval evaluation</a> with negative cases: a relevant document from another tenant, missing ACL metadata, a removed group, a cached privileged answer and a chunk whose parent permissions changed. Assert that unauthorized identifiers never appear in model context, citations, snippets or traces. Test mixed-permission batches and every fallback path, not just the primary vector query.</p>
+<p>Measure relevance within the authorized corpus. The target is not maximum recall across everything the index contains; it is useful evidence the caller is entitled to access. With trusted identity, inherited permissions, consistent filtering and tested revocation, RAG becomes a controlled information boundary rather than a convenient way to search around one.</p>
+<p class="article-meta">Primary sources checked December 18, 2026. The example is synthetic and reports no personal or production results.</p>
+
+<footer class="article-footer">Written by <strong>Yalçın Yakar</strong> — exploring software engineering across development, DevOps, QA and complex systems.</footer>
+      </div>
+    </article>
+  </main>
+  <footer><span>© 2026 Yalçın Yakar</span><span>İstanbul · Türkiye</span></footer>
+</body>
+</html>
