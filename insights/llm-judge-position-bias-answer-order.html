@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' 'sha256-apwPtn4AODH0V84xG3f+2QRkdue1ra3i92TOsmYv5Pk='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>LLM-as-a-Judge Position Bias: Test Both Answer Orders | Yalçın Yakar</title>
+  <meta name="description" content="Measure position bias in LLM-as-a-judge evaluations with swapped answer orders, normalized verdicts and a runnable Python consistency check.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#e9edf1">
+  <link rel="canonical" href="https://yalcinyakar.github.io/insights/llm-judge-position-bias-answer-order.html">
+  <link rel="stylesheet" href="/styles.css">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="LLM-as-a-Judge Position Bias: Test Both Answer Orders">
+  <meta property="og:description" content="Check whether pairwise judgments follow answer quality or merely presentation order.">
+  <meta property="og:url" content="https://yalcinyakar.github.io/insights/llm-judge-position-bias-answer-order.html">
+  <meta property="og:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <script type="application/ld+json">{
+    "@context": "https://schema.org", "@type": "BlogPosting",
+    "headline": "LLM-as-a-Judge Position Bias: Test Both Answer Orders",
+    "description": "Measure position bias in LLM-as-a-judge evaluations with swapped answer orders, normalized verdicts and a runnable Python consistency check.",
+    "datePublished": "2026-12-22", "dateModified": "2026-12-22",
+    "mainEntityOfPage": "https://yalcinyakar.github.io/insights/llm-judge-position-bias-answer-order.html",
+    "image": "https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg",
+    "author": {"@type": "Person", "name": "Yalçın Yakar", "url": "https://yalcinyakar.github.io/"}
+  }</script>
+</head>
+<body>
+  <a class="skip-link" href="#article">Skip to article</a>
+  <div class="noise" aria-hidden="true"></div>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Yalçın Yakar home"><span>YY</span><b>Yalçın Yakar</b></a>
+    <nav aria-label="Article navigation"><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a></nav>
+    <a class="nav-cta" href="https://www.linkedin.com/in/yalcinyakar" target="_blank" rel="me noopener">Connect <span aria-hidden="true">↗</span></a>
+    <details class="mobile-nav">
+      <summary>Menu <span aria-hidden="true">+</span></summary>
+      <nav aria-label="Mobile navigation"><a href="/">Home</a><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a><a href="/#connect">Contact</a></nav>
+    </details>
+  </header>
+  <main class="article-shell" id="article" tabindex="-1">
+    <a class="article-back" href="/#insights">← Back to insights</a>
+    <article>
+      <header class="article-header">
+        <p class="article-meta">LLM Evaluation · December 22, 2026 · 7 min read</p>
+        <h1>LLM-as-a-Judge Position Bias: Test Both Answer Orders</h1>
+        <p class="article-deck">A model preference is useful only when the measurement is stable. Swap response slots and normalize verdicts before comparing candidates.</p>
+      </header>
+      <div class="article-body">
+<p>An LLM judge can make evaluation scalable, but its preference is not automatically a reliable measurement. If a judge selects the first answer because of presentation order, a benchmark can reward position rather than quality. Pairwise evaluation therefore needs a basic diagnostic: show the same answers in both orders and compare the resulting preferences after mapping them back to the original candidates.</p>
+
+<h2>Separate answer quality from answer position</h2>
+<p>In a pairwise comparison, the judge receives a task, two candidate responses and a rubric. It chooses a winner or a tie. The application often interprets that label as evidence that a new model is better than the baseline. That interpretation becomes questionable when reversing the candidates changes the preferred underlying answer.</p>
+<p>Google’s current <a href="https://docs.cloud.google.com/gemini/platform/models/evaluation/configure-a-judge-model">judge configuration guidance</a> includes response flipping as a way to reduce baseline-versus-candidate bias. OpenAI’s <a href="https://developers.openai.com/api/docs/guides/evaluation-best-practices">evaluation guidance</a> recommends task-specific tests and calibration against human judgment. Together, these motivate a practical engineering check: measure sensitivity to presentation order instead of assuming the judge is neutral.</p>
+<p>Order disagreement does not prove that either answer is objectively better. It reveals instability in the measurement process. Ambiguous rubrics, genuinely close answers and stochastic judgment can also produce disagreement. Treat the signal as a reason to inspect cases and improve the evaluation design, not as a universal correction formula.</p>
+
+<h2>Use a rubric with observable criteria</h2>
+<p>Define what the judge should reward before collecting preferences. For a support answer, criteria might include factual correctness against supplied evidence, coverage of the user’s question and absence of unsupported commitments. Avoid a vague instruction to choose the “best” response. It leaves room for length, confidence and formatting to dominate the decision.</p>
+<p>Blind the candidates by replacing model names with neutral labels. Keep the task, evidence and rubric identical across both presentations; only swap the response slots. Require a small structured verdict such as <code>A</code>, <code>B</code> or <code>TIE</code>. Validate that verdict before counting it. A malformed response is an evaluation error, not a tie or an implicit loss.</p>
+
+<h2>A reproducible order-consistency check</h2>
+<p>The example below analyzes saved synthetic judgments. It does not call a live model and makes no claim about any provider’s actual bias. The first verdict comes from the order baseline/candidate; the second comes from candidate/baseline. Both must be normalized to the original identities before comparison. Run the code with Python 3; no packages or credentials are needed.</p>
+
+<pre><code class="language-python">from collections import Counter
+
+def normalize(verdict, reversed_order):
+    if verdict not in {"A", "B", "TIE"}:
+        raise ValueError("invalid judge verdict")
+    if verdict == "TIE":
+        return "tie"
+    slots = (
+        ("candidate", "baseline")
+        if reversed_order else ("baseline", "candidate")
+    )
+    return slots[0 if verdict == "A" else 1]
+
+# (case_id, original-order verdict, reversed-order verdict)
+fixtures = [
+    ("consistent_candidate", "B", "A"),
+    ("consistent_baseline", "A", "B"),
+    ("first_slot_bias", "A", "A"),
+    ("consistent_tie", "TIE", "TIE"),
+]
+
+counts = Counter()
+review = []
+for case_id, forward, reverse in fixtures:
+    left = normalize(forward, False)
+    right = normalize(reverse, True)
+    if left == right:
+        counts[left] += 1
+    else:
+        counts["discordant"] += 1
+        review.append(case_id)
+
+total = len(fixtures)
+agreement = 1 - counts["discordant"] / total
+assert agreement == 0.75
+assert review == ["first_slot_bias"]
+assert counts["candidate"] == 1
+assert counts["baseline"] == 1
+assert counts["tie"] == 1
+print(f"order agreement: {agreement:.0%}")
+print("review:", review)</code></pre>
+
+<p>The program reports 75% order agreement and sends the first-slot case for review. Comparing raw labels would have produced the opposite interpretation: <code>B</code> followed by <code>A</code> is consistent when both refer to the candidate, while <code>A</code> followed by <code>A</code> selects different answers. Identity mapping is the essential step.</p>
+
+<h2>Report disagreement without hiding it</h2>
+<p>Keep four separate counts: consistent candidate wins, consistent baseline wins, consistent ties and discordant pairs. Do not silently remove discordant cases and then describe the remaining win rate as representative of the full dataset. If review resolves them, report the review procedure and both pre-review and post-review results. Keep invalid or missing verdicts in a separate operational error count.</p>
+<p>For larger datasets, report uncertainty alongside the counts, following <a href="/insights/llm-evaluation-confidence-intervals-paired-tests.html">evaluation with confidence intervals and paired tests</a>. Multiple judgments for the same question are not independent new questions. Preserve the task-level grouping when estimating uncertainty, and avoid inflating the sample size by treating every swapped presentation as a separate benchmark item.</p>
+
+<h2>Calibrate before using the score as a gate</h2>
+<p>Review a stratified sample with human evaluators, including clear wins, ties and disagreements. Check whether the rubric captures the product’s real priorities. Slice results by language, answer length, task type and evidence availability. A strong aggregate agreement rate can conceal a weak slice that matters to users.</p>
+<p>Version the judge prompt, rubric, model snapshot, decoding configuration and dataset. Re-run both orders after changes to any of them. Incorporate the diagnostic into <a href="/insights/prompt-regression-testing-evaluation-gates.html">prompt regression gates</a>, and complement it with <a href="/insights/metamorphic-testing-llm-applications.html">metamorphic checks</a> that test other expected relations. Use executable checks for objective properties such as valid tool arguments or correct arithmetic rather than asking a judge to assess everything.</p>
+<p>Response swapping costs additional judgment calls and does not eliminate every bias. Its value is narrower and measurable: it tests whether the evaluation result depends on where an answer appeared. A credible model comparison should explain not only who won, but also how stable and well-calibrated the measuring instrument was.</p>
+<p class="article-meta">Primary sources checked December 22, 2026. All judgments in the example are synthetic; no personal, project or production results are claimed.</p>
+
+<footer class="article-footer">Written by <strong>Yalçın Yakar</strong> — exploring software engineering across development, DevOps, QA and complex systems.</footer>
+      </div>
+    </article>
+  </main>
+  <footer><span>© 2026 Yalçın Yakar</span><span>İstanbul · Türkiye</span></footer>
+</body>
+</html>
