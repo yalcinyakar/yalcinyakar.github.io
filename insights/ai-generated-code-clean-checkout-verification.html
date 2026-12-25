@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' 'sha256-GTDzeEPeGPq9VOjChtf2fCEorQAMlYtQr5/2Osh83kQ='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>AI-Generated Code: Verify It in a Clean Checkout | Yalçın Yakar</title>
+  <meta name="description" content="Verify AI-generated code from a clean checkout with tracked-file contracts, fresh dependencies and packaging tests that expose hidden local state.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#e9edf1">
+  <link rel="canonical" href="https://yalcinyakar.github.io/insights/ai-generated-code-clean-checkout-verification.html">
+  <link rel="stylesheet" href="/styles.css">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="AI-Generated Code: Verify It in a Clean Checkout">
+  <meta property="og:description" content="Make local success reproducible with explicit artifacts, dependency inputs and installation checks.">
+  <meta property="og:url" content="https://yalcinyakar.github.io/insights/ai-generated-code-clean-checkout-verification.html">
+  <meta property="og:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <script type="application/ld+json">{
+    "@context": "https://schema.org", "@type": "BlogPosting",
+    "headline": "AI-Generated Code: Verify It in a Clean Checkout",
+    "description": "Verify AI-generated code from a clean checkout with tracked-file contracts, fresh dependencies and packaging tests that expose hidden local state.",
+    "datePublished": "2026-12-25", "dateModified": "2026-12-25",
+    "mainEntityOfPage": "https://yalcinyakar.github.io/insights/ai-generated-code-clean-checkout-verification.html",
+    "image": "https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg",
+    "author": {"@type": "Person", "name": "Yalçın Yakar", "url": "https://yalcinyakar.github.io/"}
+  }</script>
+</head>
+<body>
+  <a class="skip-link" href="#article">Skip to article</a>
+  <div class="noise" aria-hidden="true"></div>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Yalçın Yakar home"><span>YY</span><b>Yalçın Yakar</b></a>
+    <nav aria-label="Article navigation"><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a></nav>
+    <a class="nav-cta" href="https://www.linkedin.com/in/yalcinyakar" target="_blank" rel="me noopener">Connect <span aria-hidden="true">↗</span></a>
+    <details class="mobile-nav">
+      <summary>Menu <span aria-hidden="true">+</span></summary>
+      <nav aria-label="Mobile navigation"><a href="/">Home</a><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a><a href="/#connect">Contact</a></nav>
+    </details>
+  </header>
+  <main class="article-shell" id="article" tabindex="-1">
+    <a class="article-back" href="/#insights">← Back to insights</a>
+    <article>
+      <header class="article-header">
+        <p class="article-meta">AI-Assisted Software Development · December 25, 2026 · 7 min read</p>
+        <h1>AI-Generated Code: Verify It in a Clean Checkout</h1>
+        <p class="article-deck">A passing local test is not a reproducible delivery. Verify the reviewed commit without the hidden state of its original workspace.</p>
+      </header>
+      <div class="article-body">
+<p>An AI coding assistant can produce a patch that passes tests on a developer’s machine yet fails immediately on a fresh runner. The missing ingredient may be an untracked configuration template, a locally installed package, a generated schema or an environment variable that nobody documented. The code can be logically correct while the change remains impossible to reproduce.</p>
+
+<h2>Review the reconstruction path, not just the diff</h2>
+<p>AI-assisted development increases the speed at which files, scripts and dependencies change. That makes local success an incomplete acceptance criterion. A release candidate should answer a stricter question: can another machine reconstruct the application from the reviewed commit and explicitly supplied inputs, then run the same verification commands?</p>
+<p>Start with the <a href="/insights/ai-generated-code-review-diff-risk-map.html">diff risk map</a> to identify sensitive changes, but add a reconstruction checklist. Record the commit, runtime version, dependency inputs, build command, test command and required non-secret configuration. Treat each undocumented local prerequisite as a defect in the delivery contract rather than a setup inconvenience.</p>
+
+<h2>Separate workspace isolation from security isolation</h2>
+<p>A separate checkout helps reveal accidental dependence on untracked files. Git’s <a href="https://git-scm.com/docs/git-worktree">worktree documentation</a> describes creating a detached worktree for testing without disturbing ongoing development. For example, <code>git worktree add --detach ../candidate-check HEAD</code> creates another working tree at the current commit. It will not include uncommitted edits from the original directory.</p>
+<p>A worktree is not a security sandbox. It shares repository administration and runs with the same operating-system permissions. Before executing generated build scripts, review commands, dependency changes and network behavior. Use a disposable, least-privileged CI environment without production credentials when code has not yet earned trust. Do not mistake a fresh directory for containment of malicious execution.</p>
+
+<h2>Make required files an explicit contract</h2>
+<p>One common failure is a file that exists locally but never enters version control. A configuration example, migration or build script is referenced by the application, so local tests succeed; the clean runner cannot find it. The following deterministic example checks an explicit list of required tracked artifacts. It uses synthetic path lists, not a real project or production data. Save it as <code>artifact_contract.py</code> and run <code>python3 artifact_contract.py</code>.</p>
+
+<pre><code class="language-python">from pathlib import PurePosixPath
+
+REQUIRED = {
+    "pyproject.toml",
+    "requirements.lock",
+    "config/settings.example.json",
+    "scripts/verify.sh",
+}
+
+def missing_artifacts(tracked_paths):
+    normalized = {
+        PurePosixPath(path).as_posix()
+        for path in tracked_paths
+    }
+    return sorted(REQUIRED - normalized)
+
+incomplete_commit = {
+    "pyproject.toml",
+    "requirements.lock",
+    "scripts/verify.sh",
+    "src/application.py",
+}
+assert missing_artifacts(incomplete_commit) == [
+    "config/settings.example.json"
+]
+
+complete_commit = incomplete_commit | {
+    "config/settings.example.json"
+}
+assert missing_artifacts(complete_commit) == []
+print("missing:", missing_artifacts(incomplete_commit))
+print("complete commit: passed")</code></pre>
+
+<p>The example reports the missing configuration template, then accepts the complete path set. In CI, replace the synthetic paths with the NUL-delimited output of <code>git ls-files -z</code> from a clean checkout of the candidate commit and fail the job when required paths are missing. Customize the required set to the actual project. This check verifies membership only; it does not prove that file contents are correct, safe or sufficient.</p>
+
+<h2>Recreate dependencies instead of borrowing them</h2>
+<p>A clean source tree can still use a contaminated interpreter environment. Python’s <a href="https://docs.python.org/3/library/venv.html">virtual-environment documentation</a> explains that environments are disposable and should be recreated rather than copied between locations. Create a new environment for verification, invoke its interpreter explicitly and install only declared dependencies. Pin the supported interpreter version in CI rather than relying on whichever version happens to be installed.</p>
+<p>For pip-based workflows, maintain a reviewed, fully pinned requirements file with approved artifact hashes when using hash-checking mode. The <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">pip secure-install guidance</a> documents <code>--require-hashes</code> and its all-requirements constraints. Hash verification checks artifact identity; it does not establish that a dependency is trustworthy or eliminate platform differences. Resolve and test dependencies for the intended operating system and architecture.</p>
+
+<h2>Test installation and packaging separately</h2>
+<p>A repository test suite may import code directly from the working directory while the built distribution omits a template or package resource. Add a packaging smoke test: build the release artifact, install it into another fresh environment and exercise its public entry point using synthetic inputs. Keep this separate from unit tests so failures identify whether the defect is in behavior, installation or packaging.</p>
+<p>Do not solve reproducibility by committing credentials, live configuration or copied virtual environments. Provide sanitized templates and a documented secret-injection interface. A verification job should fail clearly when a required setting is absent, without printing sensitive values. This complements the <a href="/insights/context-engineering-ai-coding-assistants-repository-map.html">repository map for coding assistants</a>: show the assistant where setup contracts live so it can update them with the implementation.</p>
+
+<h2>Attach evidence to the change</h2>
+<p>Keep the exact commit identifier, environment description, commands and exit codes with the review. Distinguish “tests passed in an existing workspace” from “the built artifact passed in a fresh environment.” If tests were generated by the same assistant that wrote the implementation, retain independent checks as described in <a href="/insights/ai-generated-tests-independent-oracles.html">independent test oracles</a>.</p>
+<p>The goal is not to add ceremony to every patch. It is to make delivery evidence match the claim being made. AI-generated code is ready to integrate when the reviewed change can be reconstructed and verified without the invisible state of the machine that created it.</p>
+<p class="article-meta">Primary sources checked December 25, 2026. The example is synthetic and reports no personal, customer or production results.</p>
+
+<footer class="article-footer">Written by <strong>Yalçın Yakar</strong> — exploring software engineering across development, DevOps, QA and complex systems.</footer>
+      </div>
+    </article>
+  </main>
+  <footer><span>© 2026 Yalçın Yakar</span><span>İstanbul · Türkiye</span></footer>
+</body>
+</html>
