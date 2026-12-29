@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' 'sha256-vMezrMSZQVVx5pzLeQ0W/dfnDoYeHwGNK5flb8b/JtQ='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>AI-Assisted Model-Based Testing: Verify State Transitions, Not Just Endpoints | Yalçın Yakar</title>
+  <meta name="description" content="Build compact AI-assisted stateful tests with reviewed transition models, rejected-action checks and a runnable Python sequence-exploration example.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#e9edf1">
+  <link rel="canonical" href="https://yalcinyakar.github.io/insights/ai-assisted-model-based-testing-state-transitions.html">
+  <link rel="stylesheet" href="/styles.css">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="AI-Assisted Model-Based Testing: Verify State Transitions, Not Just Endpoints">
+  <meta property="og:description" content="Find sequence-dependent defects with explicit state models and compact, reproducible test runners.">
+  <meta property="og:url" content="https://yalcinyakar.github.io/insights/ai-assisted-model-based-testing-state-transitions.html">
+  <meta property="og:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <script type="application/ld+json">{
+    "@context": "https://schema.org", "@type": "BlogPosting",
+    "headline": "AI-Assisted Model-Based Testing: Verify State Transitions, Not Just Endpoints",
+    "description": "Build compact AI-assisted stateful tests with reviewed transition models, rejected-action checks and a runnable Python sequence-exploration example.",
+    "datePublished": "2026-12-29", "dateModified": "2026-12-29",
+    "mainEntityOfPage": "https://yalcinyakar.github.io/insights/ai-assisted-model-based-testing-state-transitions.html",
+    "image": "https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg",
+    "author": {"@type": "Person", "name": "Yalçın Yakar", "url": "https://yalcinyakar.github.io/"}
+  }</script>
+</head>
+<body>
+  <a class="skip-link" href="#article">Skip to article</a>
+  <div class="noise" aria-hidden="true"></div>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Yalçın Yakar home"><span>YY</span><b>Yalçın Yakar</b></a>
+    <nav aria-label="Article navigation"><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a></nav>
+    <a class="nav-cta" href="https://www.linkedin.com/in/yalcinyakar" target="_blank" rel="me noopener">Connect <span aria-hidden="true">↗</span></a>
+    <details class="mobile-nav">
+      <summary>Menu <span aria-hidden="true">+</span></summary>
+      <nav aria-label="Mobile navigation"><a href="/">Home</a><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a><a href="/#connect">Contact</a></nav>
+    </details>
+  </header>
+  <main class="article-shell" id="article" tabindex="-1">
+    <a class="article-back" href="/#insights">← Back to insights</a>
+    <article>
+      <header class="article-header">
+        <p class="article-meta">AI-Assisted QA · December 29, 2026 · 7 min read</p>
+        <h1>AI-Assisted Model-Based Testing: Verify State Transitions, Not Just Endpoints</h1>
+        <p class="article-deck">Use AI to build compact test machinery around reviewed rules, then exercise the action sequences that isolated endpoint tests miss.</p>
+      </header>
+      <div class="article-body">
+<p>An API can pass every isolated endpoint test and still fail when operations arrive in an unexpected order. Payment followed by cancellation is different from cancellation followed by shipment. AI assistants can quickly generate many example requests, but a large test file is not evidence that these sequences are covered. Model-based testing offers a smaller, more explicit foundation: define the allowed states, transitions and invariants, then exercise operation sequences against that contract.</p>
+
+<h2>Give the assistant a behavioral model</h2>
+<p>Start with a reviewed requirement, not the implementation. For a synthetic order service, define four states: new, paid, cancelled and shipped. Payment is allowed only for a new order; shipment only for a paid order; cancellation for a new or paid order. Cancelled and shipped orders are terminal. Rejected operations must leave state unchanged.</p>
+<p>These rules are deliberately simple, but they demonstrate the distinction between generating examples and defining expected behavior. Ask the assistant to turn the reviewed rules into test scaffolding and readable case identifiers. Do not ask it to infer the contract solely from the production code: that can reproduce the same misunderstanding in both implementation and assertions. The <a href="/insights/ai-generated-tests-independent-oracles.html">independent-oracle principle</a> still applies.</p>
+
+<h2>Why sequences reveal different defects</h2>
+<p>A test that creates a paid order directly and calls shipment proves little about cancellation. A sequence test carries actual state from one action to the next, checking the observed result after every step. It can expose missing terminal-state guards, stale flags and side effects from rejected operations. The current <a href="https://hypothesis.readthedocs.io/en/latest/stateful.html">Hypothesis stateful-testing documentation</a> describes generating actions as well as values and chaining rules so later actions use earlier results.</p>
+<p>The model is an abstraction, not a second complete application. Keep it smaller than the service it checks. Include only the state and rules needed for the risk under investigation; otherwise maintaining the model can become as difficult as maintaining the implementation.</p>
+
+<h2>A runnable bounded exploration</h2>
+<p>This Python example uses no external packages, network or credentials. It enumerates every action sequence of lengths one through three and compares a synthetic implementation with the reviewed transition table. The implementation deliberately contains one defect: it permits shipment after cancellation. Save the code as <code>stateful_order_demo.py</code> and run <code>python3 stateful_order_demo.py</code>.</p>
+
+<pre><code class="language-python">from itertools import product
+
+ACTIONS = ("pay", "cancel", "ship")
+MODEL = {
+    ("new", "pay"): "paid",
+    ("new", "cancel"): "cancelled",
+    ("paid", "cancel"): "cancelled",
+    ("paid", "ship"): "shipped",
+}
+
+class Order:
+    def __init__(self):
+        self.state = "new"
+
+    def apply(self, action):
+        if action == "pay" and self.state == "new":
+            self.state = "paid"
+        elif action == "cancel" and self.state in {"new", "paid"}:
+            self.state = "cancelled"
+        elif action == "ship" and self.state in {"paid", "cancelled"}:
+            self.state = "shipped"  # deliberately incorrect guard
+        else:
+            raise ValueError("transition rejected")
+
+def check(sequence):
+    order = Order()
+    expected = "new"
+    for action in sequence:
+        target = MODEL.get((expected, action))
+        rejected = False
+        try:
+            order.apply(action)
+        except ValueError:
+            rejected = True
+        if rejected != (target is None):
+            return False
+        if target is not None:
+            expected = target
+        if order.state != expected:
+            return False
+    return True
+
+sequences = [
+    steps
+    for length in range(1, 4)
+    for steps in product(ACTIONS, repeat=length)
+]
+failures = [steps for steps in sequences if not check(steps)]
+assert len(sequences) == 39
+assert ("cancel", "ship") in failures
+assert check(("pay", "ship"))
+assert check(("ship",))  # rejection is the expected behavior
+print("sequences checked:", len(sequences))
+print("shortest failing sequence:", failures[0])</code></pre>
+
+<p>The program checks 39 sequences and reports <code>('cancel', 'ship')</code> as the shortest failing sequence. Each sequence receives a new order, preventing accidental state leakage between cases. Within a sequence, invalid operations do not end the test automatically: the harness verifies rejection and unchanged state, then continues. That makes a rejected action part of the behavioral contract rather than an ignored exception.</p>
+
+<h2>Expand carefully, not indefinitely</h2>
+<p>Exhaustive exploration grows exponentially with action count and sequence length. The demonstration is bounded and does not prove correctness beyond its chosen model and depth. For a larger service, use risk-based sequence limits, explicit preconditions and generated inputs. Hypothesis can explore stateful rules and reduce failures to smaller reproducing examples; retain the minimized sequence as a named regression test.</p>
+<p>Keep deterministic checks for critical known paths, then add generated exploration with controlled resource budgets. Record tool versions and the actual reproducing sequence, not only a random seed. External clocks, concurrency and service state can make a seed insufficient for reproduction. Reset test resources reliably and avoid running destructive sequence exploration against production accounts.</p>
+
+<h2>Use AI to reduce scaffolding, not ownership</h2>
+<p>A useful assistant request names the states, accepted transitions, rejection semantics and observable invariants, then asks for a compact parameterized runner. Require a list of assumptions before implementation. A reviewer should confirm those assumptions against requirements, especially whether retries are idempotent, which operations are terminal and what must remain unchanged after failure.</p>
+<p>For pytest-based projects, <a href="https://docs.pytest.org/en/stable/how-to/parametrize.html">parameterization</a> can attach readable identifiers to saved sequences. Its documentation warns that parameter values are passed without copying, so mutable fixtures need deliberate isolation. Avoid generating hundreds of near-duplicate test functions when a transition table and shared runner express the same behavior more clearly.</p>
+
+<h2>Measure meaningful coverage</h2>
+<p>Track allowed-transition coverage, rejected-transition coverage, terminal-state checks and the sequence patterns associated with known risks. Combine these signals with <a href="/insights/mutation-testing-ai-generated-tests.html">mutation testing</a> to see whether assertions detect broken guards. Verify the suite from a <a href="/insights/ai-generated-code-clean-checkout-verification.html">clean checkout</a> so hidden local state does not undermine the result.</p>
+<p>The aim is not the largest AI-generated suite. It is a reviewed behavioral model, compact execution machinery and useful failing sequences that explain exactly which rule was violated. That produces tests engineers can understand and maintain after the assistant has finished generating them.</p>
+<p class="article-meta">Primary sources checked December 29, 2026. The service, defect and results are synthetic; no personal, employer or production experience is claimed.</p>
+
+<footer class="article-footer">Written by <strong>Yalçın Yakar</strong> — exploring software engineering across development, DevOps, QA and complex systems.</footer>
+      </div>
+    </article>
+  </main>
+  <footer><span>© 2026 Yalçın Yakar</span><span>İstanbul · Türkiye</span></footer>
+</body>
+</html>
