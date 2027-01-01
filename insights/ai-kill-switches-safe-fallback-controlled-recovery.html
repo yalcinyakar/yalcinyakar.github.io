@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' 'sha256-KFFZrU1wJ33PnJKOfY31Dd08SCgf8fVKK6ir67D/X40='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>AI Kill Switches: Design Safe Fallbacks and Controlled Recovery | Yalçın Yakar</title>
+  <meta name="description" content="Design server-side AI kill switches, safe fallbacks and controlled recovery with policy revisions, queued-work checks and a runnable Python example.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#e9edf1">
+  <link rel="canonical" href="https://yalcinyakar.github.io/insights/ai-kill-switches-safe-fallback-controlled-recovery.html">
+  <link rel="stylesheet" href="/styles.css">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="AI Kill Switches: Design Safe Fallbacks and Controlled Recovery">
+  <meta property="og:description" content="Make stopping AI a designed capability with clear boundaries, safe fallback behavior and deliberate recovery.">
+  <meta property="og:url" content="https://yalcinyakar.github.io/insights/ai-kill-switches-safe-fallback-controlled-recovery.html">
+  <meta property="og:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg">
+  <script type="application/ld+json">{
+    "@context": "https://schema.org", "@type": "BlogPosting",
+    "headline": "AI Kill Switches: Design Safe Fallbacks and Controlled Recovery",
+    "description": "Design server-side AI kill switches, safe fallbacks and controlled recovery with policy revisions, queued-work checks and a runnable Python example.",
+    "datePublished": "2027-01-01", "dateModified": "2027-01-01",
+    "mainEntityOfPage": "https://yalcinyakar.github.io/insights/ai-kill-switches-safe-fallback-controlled-recovery.html",
+    "image": "https://yalcinyakar.github.io/assets/yalcin-yakar-it-engineer.jpg",
+    "author": {"@type": "Person", "name": "Yalçın Yakar", "url": "https://yalcinyakar.github.io/"}
+  }</script>
+</head>
+<body>
+  <a class="skip-link" href="#article">Skip to article</a>
+  <div class="noise" aria-hidden="true"></div>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Yalçın Yakar home"><span>YY</span><b>Yalçın Yakar</b></a>
+    <nav aria-label="Article navigation"><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a></nav>
+    <a class="nav-cta" href="https://www.linkedin.com/in/yalcinyakar" target="_blank" rel="me noopener">Connect <span aria-hidden="true">↗</span></a>
+    <details class="mobile-nav">
+      <summary>Menu <span aria-hidden="true">+</span></summary>
+      <nav aria-label="Mobile navigation"><a href="/">Home</a><a href="/#projects">Work</a><a href="/#experience">Experience</a><a href="/#stack">Expertise</a><a href="/#insights">Writing</a><a href="/#connect">Contact</a></nav>
+    </details>
+  </header>
+  <main class="article-shell" id="article" tabindex="-1">
+    <a class="article-back" href="/#insights">← Back to insights</a>
+    <article>
+      <header class="article-header">
+        <p class="article-meta">Responsible AI · January 1, 2027 · 7 min read</p>
+        <h1>AI Kill Switches: Design Safe Fallbacks and Controlled Recovery</h1>
+        <p class="article-deck">Stop new AI work, control queued actions and recover deliberately without turning an incident into a second failure.</p>
+      </header>
+      <div class="article-body">
+<p>An AI feature should be easy to stop without taking the entire product offline. A provider outage is one reason; a sudden quality regression, an unsafe tool action or an unexpected data disclosure is another. If disabling the feature requires an emergency deployment, the operational response may arrive too late. Responsible integration therefore includes a server-side kill switch, an explicit fallback and a tested procedure for returning to service.</p>
+
+<h2>Separate operational controls by purpose</h2>
+<p>A feature flag controls whether a capability is enabled. A circuit breaker temporarily stops calls to a failing dependency. An authorization policy decides whether a particular action is permitted. These controls can cooperate, but they are not interchangeable. A healthy model endpoint may still produce unacceptable behavior, and a disabled UI button does not prevent a background worker from executing an already queued action.</p>
+<p>The <a href="https://airc.nist.gov/airmf-resources/playbook/manage/">NIST AI RMF Playbook</a> discusses responsibilities and mechanisms for superseding, disengaging or deactivating AI systems when outcomes conflict with intended use. Microsoft’s <a href="https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker">circuit-breaker guidance</a> addresses a narrower reliability concern: preventing repeated calls to a dependency that is likely to fail. The practical design below combines an operator-controlled stop with a separately managed recovery process; it does not equate infrastructure health with acceptable AI behavior.</p>
+
+<h2>Choose a fallback that preserves the product contract</h2>
+<p>Define what users receive when AI is unavailable. A search assistant might return authorized keyword results. A drafting feature might keep the editor available without suggestions. A consequential workflow might pause and request manual processing. The fallback should be honest about reduced capability rather than silently presenting a canned response as fresh model output.</p>
+<p>Do not redirect requests to another provider automatically unless data handling, authorization and quality requirements have already been approved for that route. A fallback can change privacy boundaries, cost, latency and behavior. It must also preserve the <a href="/insights/rag-access-control-filter-before-llm.html">retrieval access controls</a> applied to the primary route. “Available” is not sufficient if the alternate path exposes information or skips a required decision check.</p>
+
+<h2>A deterministic kill-switch example</h2>
+<p>The following dependency-free Python example separates admission from execution. A request is admitted while AI is enabled, but an operator disables the feature before execution. The execution boundary checks policy again, so the queued request cannot call the model. Save it as <code>ai_kill_switch_demo.py</code> and run <code>python3 ai_kill_switch_demo.py</code>.</p>
+
+<pre><code class="language-python">from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Policy:
+    enabled: bool
+    revision: int
+
+@dataclass(frozen=True)
+class Job:
+    request_id: str
+    admitted_revision: int
+
+policy = Policy(enabled=True, revision=1)
+model_calls = []
+
+def admit(request_id):
+    if not policy.enabled:
+        return None
+    return Job(request_id, policy.revision)
+
+def execute(job):
+    current = policy  # fresh policy read in this toy process
+    if not current.enabled:
+        return "manual_review"
+    if job.admitted_revision != current.revision:
+        return "revalidate"
+    model_calls.append(job.request_id)
+    return "ai_completed"
+
+queued = admit("synthetic-request-1")
+assert queued is not None
+
+# Operator disables the feature before the worker runs.
+policy = Policy(enabled=False, revision=2)
+assert execute(queued) == "manual_review"
+assert admit("synthetic-request-2") is None
+assert model_calls == []
+
+# Re-enabling does not authorize old work automatically.
+policy = Policy(enabled=True, revision=3)
+assert execute(queued) == "revalidate"
+print("disabled work blocked; stale work requires revalidation")</code></pre>
+
+<p>The example demonstrates decision points, not a distributed control plane. Its global variable is only a stand-in for a trusted server-side policy source. Real workers need authenticated configuration delivery, bounded cache age and a defined response when policy cannot be read. The revision check is deliberately conservative: it routes old jobs for review rather than assuming that re-enabling the feature restores every previous authorization.</p>
+
+<h2>Cover the boundaries that actually matter</h2>
+<p>Check the switch before admitting new requests, before expensive model calls and immediately before consequential tool execution. Define how pending jobs, scheduled tasks, retries and long-running streams react. Closing a browser panel is not equivalent to cancelling work on the server. Where cancellation is supported, propagate it; where a call cannot be interrupted, prevent its result from triggering further actions.</p>
+<p>A policy check cannot undo a side effect that already occurred. Concurrent systems also have a race between checking policy and committing an action. For strict requirements, enforce the relevant policy revision at the authoritative action service or use an appropriate transactional control. Record completed actions for reconciliation, and avoid claiming that a Boolean flag provides instant global rollback.</p>
+
+<h2>Plan recovery before an incident</h2>
+<p>Assign an accountable operator and document which signals justify disabling the feature. Distinguish provider errors from quality or safety incidents. An infrastructure circuit breaker may allow limited probes after a cooldown; a behavioral incident can require investigation and explicit approval before reopening. Avoid automatically restoring a risky workflow merely because HTTP requests succeed again.</p>
+<p>Re-enable with a bounded rollout and representative checks. Verify output contracts, required <a href="/insights/responsible-ai-human-approval-gates.html">human approval gates</a> and tool permissions. Keep a tested non-AI path available throughout recovery. Record policy changes, reasons and outcomes with the minimized audit fields described in <a href="/insights/tamper-evident-ai-audit-logs-hmac-chain.html">privacy-aware AI audit logs</a>, without retaining raw sensitive prompts by default.</p>
+
+<h2>Exercise the stop procedure</h2>
+<p>Test disabled admission, a queued job crossing a policy change, a worker with stale configuration, fallback failure and an interrupted multi-step action. Measure propagation delay and verify that no new protected side effect occurs beyond the defined boundary. The <a href="/insights/ai-assisted-model-based-testing-state-transitions.html">state-transition testing approach</a> is useful for sequences such as enabled, queued, disabled and re-enabled.</p>
+<p>A kill switch is valuable only when its operational meaning is precise. State what stops, what may finish, what users see and who can restore service. That makes deactivation a designed product capability rather than an improvised response to an AI incident.</p>
+<p class="article-meta">Primary sources checked January 1, 2027. The code and outcomes are synthetic; no personal, employer, customer or production results are claimed.</p>
+
+<footer class="article-footer">Written by <strong>Yalçın Yakar</strong> — exploring software engineering across development, DevOps, QA and complex systems.</footer>
+      </div>
+    </article>
+  </main>
+  <footer><span>© 2027 Yalçın Yakar</span><span>İstanbul · Türkiye</span></footer>
+</body>
+</html>
